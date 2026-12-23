@@ -5838,7 +5838,7 @@ function _applyExtra(d){
     if(ci.id<0)return;
     FILTER_MAP={};
     rows.slice(1).forEach(r=>{const id=(r[ci.id]||'').toLowerCase().trim();if(!id)return;
-      FILTER_MAP[id]={stone:ci.stone>=0?r[ci.stone]:'',design:ci.design>=0?r[ci.design]:'',style:ci.style>=0?r[ci.style]:'',collection:ci.collection>=0?r[ci.collection]:''};});
+      FILTER_MAP[id]={stone:ci.stone>=0?r[ci.stone]:'',design:ci.design>=0?r[ci.design]:'',style:ci.style>=0?r[ci.style]:'',collection:ci.collection>=0?r[ci.collection]:'',public:h.indexOf('public')>=0?r[h.indexOf('public')]:''};});
     (DS||[]).forEach(_applyExtra);FCOUNT=null;
     if(typeof buildMotifRibbon==='function')buildMotifRibbon();
     const cp=document.getElementById('catPage');
@@ -5984,7 +5984,8 @@ async function resolveAccess(){
 const ACCESS_READY=Promise.race([resolveAccess().catch(()=>{}),new Promise(r=>setTimeout(r,8000))]);
 
 /* hold the first catalogue render until we know who is looking */
-(function(){const _l=load;load=async function(){await ACCESS_READY;accessUI();return _l.apply(this,arguments);};})();
+const FILTERS_READY=new Promise(r=>{const t0=Date.now();(function w(){if(FILTER_MAP||Date.now()-t0>7000)return r();setTimeout(w,120);})();});
+(function(){const _l=load;load=async function(){await ACCESS_READY;if(!ACCESS.full)await FILTERS_READY;accessUI();return _l.apply(this,arguments);};})();
 
 /* public flag from the Filters tab (column "public") */
 (function(){const _a=_applyExtra;_applyExtra=function(d){_a(d);const f=FILTER_MAP&&FILTER_MAP[d.id];d.pub=!!(f&&String(f.public||'').trim().toUpperCase()==='YES');};})();
