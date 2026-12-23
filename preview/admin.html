@@ -265,7 +265,7 @@ function teaser(img){
   const w=img.width,h=img.height,sx=w*0.08,sy=h*0.15,sw=w*0.84,sh=h*0.70;
   const a=document.createElement('canvas');a.width=48;a.height=60;a.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,48,60);
   const b=document.createElement('canvas');b.width=240;b.height=300;const c=b.getContext('2d');
-  c.filter='blur(6px)';c.imageSmoothingQuality='high';c.drawImage(a,-12,-15,264,330);return b;
+  c.filter='blur(9px)';c.imageSmoothingQuality='high';c.drawImage(a,-12,-15,264,330);return b;
 }
 async function uploadPhotos(){
   const er=document.getElementById('phErr'),out=document.getElementById('phOut');
