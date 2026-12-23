@@ -6418,6 +6418,22 @@ let SHOW_COLL_ROW=false;
 .acc-sec{flex:1;display:inline-block;text-align:center;background:#fff;color:var(--ink);border:1px solid var(--border);padding:13px 16px;font:500 13px var(--sans,Inter,sans-serif);letter-spacing:.12em;text-transform:uppercase;cursor:pointer;text-decoration:none}
 .acc-link{background:none;border:none;color:var(--gold-deep);font:400 14px var(--sans,Inter,sans-serif);margin-top:12px;cursor:pointer;text-decoration:underline;padding:0}
 #accMob{font-weight:500}
+
+/* V94b: nav fit with the extra "Buyer login / My account" button — nothing wraps onto two lines */
+.nav-links a,.nav-links .nav-mega-a,.nav-cta,.nav-cta span,.logo-sub,.acc-nav{white-space:nowrap}
+.nav-links{flex-wrap:nowrap;min-width:0}
+@media(min-width:1280px){.nav-links{gap:30px}.acc-nav{font-size:12px;letter-spacing:.12em;padding:10px 14px}}
+@media(min-width:1280px) and (max-width:1599px){
+  .nav-links{gap:22px}
+  .nav-links a:not(.nav-cta){font-size:12.5px;letter-spacing:.12em}
+  .nav-cta{padding:12px 20px}
+  .logo-sub{display:none}
+}
+@media(min-width:768px) and (max-width:1279px){
+  .acc-nav{font-size:11px;letter-spacing:.08em;padding:9px 10px}
+  .nav-links .nav-srch-btn,.nav-links .nav-cart-btn{flex-shrink:0}
+}
+@media(min-width:768px) and (max-width:1023px){.nav-links a[href="#plating"]{display:none}}
 </style>
 <script id="v91-mobile-ux-js">
 (function(){
