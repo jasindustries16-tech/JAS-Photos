@@ -110,13 +110,14 @@ function render(){
   const c=counts();
   const tab=(k,l)=>`<button class="tab${TAB===k?' on':''}" onclick="TAB='${k}';render()">${l}${k==='pending'&&c.pending?`<b>${c.pending}</b>`:` (${k==='invites'?'':c[k]||0})`.replace(' ()','')}</button>`;
   app.innerHTML=`<h1>Buyer requests</h1><p class="sub">Check the card and GSTIN / registration number, then approve. Approved buyers see the full catalogue straight away.</p>
-  <div class="tabs">${tab('pending','Pending')}${tab('approved','Approved')}${tab('rejected','Rejected')}${tab('blocked','Blocked')}${tab('invites','Invite links')}
+  <div class="tabs">${tab('pending','Pending')}${tab('approved','Approved')}${tab('rejected','Rejected')}${tab('blocked','Blocked')}${tab('direct','Friends & family')}${tab('invites','Invite links')}
   <input class="search" placeholder="Search name, company, phone" value="${esc(Q)}" oninput="Q=this.value;renderList()" aria-label="Search requests"></div><div id="list"></div>`;
   renderList();
 }
 function renderList(){
   const el=document.getElementById('list');
   if(TAB==='invites')return renderInvites(el);
+  if(TAB==='direct')return renderDirect(el);
   const q=Q.trim().toLowerCase();
   const rows=ROWS.filter(r=>r.status===TAB&&(!q||[r.company,r.full_name,r.phone,r.email,r.city,r.gstin].join(' ').toLowerCase().includes(q)));
   if(!rows.length){el.innerHTML=`<div class="empty">Nothing here.</div>`;return;}
@@ -183,6 +184,34 @@ async function makeInvite(){
   const link=SITE+'?invite='+data.code;
   const msg=`Hello, here is your invite to the JAS Industries trade catalogue: ${link} — enter your email, fill the short form and you'll see the full catalogue straight away.`;
   document.getElementById('newInv').innerHTML=`<p class="sub" style="margin-top:12px">${esc(link)}</p><div class="row"><a class="btn b-ok" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Share on WhatsApp</a><button onclick="copyInv('${data.code}')">Copy link</button></div>`;
+}
+async function renderDirect(el){
+  const {data}=await SB.from('direct_access').select('*').order('added_at',{ascending:false});
+  el.innerHTML=`<div class="note">Give full catalogue access to friends, family or trusted buyers without the request form or documents. Add their email here, then send them the site link. When they log in with that email, they see everything straight away.</div>
+   <div class="box" style="margin:0 0 16px;max-width:none"><div class="kv" style="grid-template-columns:1fr 1fr;gap:0 12px">
+    <div><label for="daEmail">Their email *</label><input id="daEmail" type="email" autocomplete="off" aria-describedby="daErr"></div>
+    <div><label for="daName">Name</label><input id="daName" autocomplete="off"></div></div>
+    <label for="daNote">Note (e.g. Family, Friend, Shop name)</label><input id="daNote" autocomplete="off">
+    <p id="daErr" class="err" aria-live="polite"></p>
+    <button class="b-main" onclick="addDirect()">Give access</button><div id="daNew"></div></div>
+   ${(data||[]).map(r=>`<div class="inv"><div><b>${esc(r.name||r.email)}</b> · <span class="meta">${esc(r.email)}${r.note?' · '+esc(r.note):''} · ${r.used_at?'logged in '+new Date(r.used_at).toLocaleDateString('en-IN'):'not logged in yet'}</span></div><button class="b-bad" onclick="removeDirect('${esc(r.email)}')">Remove</button></div>`).join('')||'<div class="empty">No one added yet.</div>'}`;
+  ['daEmail','daName','daNote'].forEach(id=>document.getElementById(id).addEventListener('input',()=>document.getElementById('daErr').textContent=''));
+}
+async function addDirect(){
+  const em=document.getElementById('daEmail').value.trim().toLowerCase(),nm=document.getElementById('daName').value.trim(),nt=document.getElementById('daNote').value.trim(),er=document.getElementById('daErr');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){er.textContent='Enter a valid email address.';return;}
+  const {data:{session}}=await SB.auth.getSession();
+  const {error}=await SB.from('direct_access').upsert({email:em,name:nm||null,note:nt||null,added_by:session.user.id});
+  if(error){er.textContent='Could not add: '+error.message;return;}
+  const msg=`Hello${nm?' '+nm:''}, you now have access to the JAS Industries catalogue. Open ${SITE}, tap Buyer login and enter ${em} — you'll get a code by email and can see all designs.`;
+  await renderDirect(document.getElementById('list'));
+  document.getElementById('daNew').innerHTML=`<p class="sub" style="margin-top:12px">Added ${esc(em)}. Send them the link:</p><div class="row"><a class="btn b-ok" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Share on WhatsApp</a><a class="btn" href="mailto:${esc(em)}?subject=${encodeURIComponent('Your JAS catalogue access')}&body=${encodeURIComponent(msg)}">Send email</a></div>`;
+}
+async function removeDirect(em){
+  if(!confirm('Remove direct access for '+em+'? If they already logged in, also block them from the Approved tab.'))return;
+  const {error}=await SB.from('direct_access').delete().eq('email',em);
+  if(error){toast('Could not remove: '+error.message);return;}
+  toast('Removed');renderDirect(document.getElementById('list'));
 }
 function copyInv(code){navigator.clipboard.writeText(SITE+'?invite='+code).then(()=>toast('Link copied'));}
 SB.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'&&location.hash.includes('access_token')){history.replaceState(null,'',location.pathname);}});

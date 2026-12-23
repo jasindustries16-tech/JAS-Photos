@@ -5976,7 +5976,9 @@ async function resolveAccess(){
   const {data:adm}=await SB.rpc('is_admin');
   if(adm){ACCESS.state='admin';}
   else{
-    const {data:b}=await SB.from('buyers').select('*').eq('id',session.user.id).maybeSingle();
+    let {data:b}=await SB.from('buyers').select('*').eq('id',session.user.id).maybeSingle();
+    if(!b||b.status!=='approved'){const {data:da}=await SB.rpc('claim_direct_access');
+      if(da){({data:b}=await SB.from('buyers').select('*').eq('id',session.user.id).maybeSingle());}}
     ACCESS.buyer=b||null;ACCESS.state=b?b.status:'noform';
   }
   if(ACCESS.state==='admin'||ACCESS.state==='approved'){ACCESS.full=true;await signAllPhotos();}
