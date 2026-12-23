@@ -5983,6 +5983,7 @@ async function resolveAccess(){
 }
 const ACC_INVITE=(new URLSearchParams(location.search).get('invite')||'').trim();
 const ACCESS_READY=Promise.race([resolveAccess().catch(()=>{}),new Promise(r=>setTimeout(r,8000))]);
+try{if(SB&&!sessionStorage.getItem('jasPing')){SB.rpc('ping').then(()=>{},()=>{});sessionStorage.setItem('jasPing','1');}}catch(e){}
 ACCESS_READY.then(()=>{setTimeout(()=>{
   if(ACCESS.state==='noform')accStepForm();
   else if(ACC_INVITE&&ACCESS.state==='public')accStepEmail('invite');
