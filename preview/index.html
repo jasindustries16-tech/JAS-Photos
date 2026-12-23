@@ -5981,7 +5981,12 @@ async function resolveAccess(){
   }
   if(ACCESS.state==='admin'||ACCESS.state==='approved'){ACCESS.full=true;await signAllPhotos();}
 }
+const ACC_INVITE=(new URLSearchParams(location.search).get('invite')||'').trim();
 const ACCESS_READY=Promise.race([resolveAccess().catch(()=>{}),new Promise(r=>setTimeout(r,8000))]);
+ACCESS_READY.then(()=>{setTimeout(()=>{
+  if(ACCESS.state==='noform')accStepForm();
+  else if(ACC_INVITE&&ACCESS.state==='public')accStepEmail('invite');
+},900);});
 
 /* hold the first catalogue render until we know who is looking */
 const FILTERS_READY=new Promise(r=>{const t0=Date.now();(function w(){if(FILTER_MAP||Date.now()-t0>7000)return r();setTimeout(w,120);})();});
@@ -6055,7 +6060,7 @@ function accessOpen(why){
 async function accLogout(){try{await SB.auth.signOut();}catch(e){}sessionStorage.removeItem('jasSigned');location.reload();}
 
 function accStepEmail(why){
-  accShow(`<h3 id="accT">${why==='locked'?'This design is for registered buyers':'Buyer login'}</h3>
+  accShow(`<h3 id="accT">${why==='locked'?'This design is for registered buyers':why==='invite'?'You\'re invited to the JAS catalogue':'Buyer login'}</h3>
   <p class="acc-p">Our full catalogue is open to retailers, wholesalers and exporters. Enter your email — we'll send a one-time code. New here? You'll fill a short form next.</p>
   <label class="acc-l" for="accEmail">Business email</label>
   <input id="accEmail" type="email" autocomplete="email" inputmode="email" aria-describedby="accErr" value="${esc(ACC_EMAIL)}">
@@ -6067,12 +6072,12 @@ async function accSendCode(){
   const v=(document.getElementById('accEmail').value||'').trim().toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))return accErr('Enter a valid email address.');
   const b=document.getElementById('accSend');accBusy(b,true,'Sending…');
-  const {error}=await SB.auth.signInWithOtp({email:v,options:{shouldCreateUser:true}});
+  const {error}=await SB.auth.signInWithOtp({email:v,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});
   if(error){accBusy(b,false,'Send code');return accErr(/rate|seconds/i.test(error.message)?'Please wait a minute before asking for another code.':'Could not send the code. Please try again or WhatsApp us.');}
   ACC_EMAIL=v;accStepCode();
 }
 function accStepCode(){
-  accShow(`<h3 id="accT">Enter your code</h3><p class="acc-p">We sent a code to <b>${esc(ACC_EMAIL)}</b>. Check spam if you don't see it.</p>
+  accShow(`<h3 id="accT">Check your email</h3><p class="acc-p">We sent an email to <b>${esc(ACC_EMAIL)}</b>. Enter the code from it, or simply tap the link in the email on this device. Check spam if you don't see it.</p>
   <label class="acc-l" for="accCode">Code</label>
   <input id="accCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" aria-describedby="accErr" class="acc-code">
   <p id="accErr" class="acc-err" aria-live="polite"></p>
@@ -6110,7 +6115,7 @@ function accStepForm(){
   <label class="acc-l" for="aCard">Business card or visiting card photo *</label>
   <input id="aCard" type="file" accept="image/*,application/pdf">
   ${b.card_path?'<p class="acc-m">A card is already on file — upload again only to replace it.</p>':''}
-  <label class="acc-l" for="aInv">Invite code (if our team gave you one)</label><input id="aInv" autocomplete="off" value="">
+  <label class="acc-l" for="aInv">Invite code (if our team gave you one)</label><input id="aInv" autocomplete="off" value="${esc(ACC_INVITE)}">
   <label class="acc-chk"><input type="checkbox" id="aTerms"> Catalogue photos are for my buying only. I won't share or repost them.</label>
   <p id="accErr" class="acc-err" aria-live="polite"></p>
   <button type="button" class="acc-go" id="accSub" onclick="accSubmit()">Send request</button>`);

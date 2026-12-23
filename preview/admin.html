@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Buyer approvals | JAS Industries</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--ink:#0f0e0b;--mid:#6b665c;--gold:#b8924a;--gold-deep:#8a6d34;--bg:#faf7f0;--border:#e6dfd0;--ok:#2f6b2f;--bad:#a32d2d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 Inter,system-ui,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;background:#fff;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+.logo{font:600 22px Jost,sans-serif;letter-spacing:.3em;color:var(--gold)}
+.logo small{font:500 11px Inter,sans-serif;letter-spacing:.16em;color:var(--mid);margin-left:8px;text-transform:uppercase}
+main{max-width:1100px;margin:0 auto;padding:20px}
+h1{font:500 26px Jost,sans-serif;margin:6px 0 4px}
+.sub{color:var(--mid);margin:0 0 18px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.tab{background:#fff;border:1px solid var(--border);padding:9px 14px;font:500 13px Inter;cursor:pointer;color:var(--ink)}
+.tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tab b{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;background:var(--gold);color:#fff;border-radius:10px;font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
+.card{background:#fff;border:1px solid var(--border);padding:16px;display:flex;flex-direction:column;gap:8px}
+.card h3{margin:0;font:500 18px Jost,sans-serif}
+.meta{color:var(--mid);font-size:13px}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:3px 10px;font-size:13.5px}
+.kv span:nth-child(odd){color:var(--mid)}
+.kv a{color:var(--gold-deep)}
+.cardimg{display:block;width:100%;max-height:220px;object-fit:contain;background:#f3eee4;border:1px solid var(--border);cursor:zoom-in}
+.pill{display:inline-block;padding:2px 9px;border-radius:12px;font-size:12px;font-weight:500}
+.p-pending{background:#faeeda;color:#633806}.p-approved{background:#eaf3de;color:#27500a}.p-rejected{background:#fcebeb;color:#791f1f}.p-blocked{background:#efefef;color:#444}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+button,.btn{font:500 13px Inter;padding:9px 13px;border:1px solid var(--border);background:#fff;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
+.b-ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.b-bad{color:var(--bad);border-color:#e7c3c3}
+.b-main{background:var(--ink);border-color:var(--ink);color:#fff}
+.empty{padding:30px;text-align:center;color:var(--mid);background:#fff;border:1px dashed var(--border)}
+.box{max-width:420px;margin:40px auto;background:#fff;border:1px solid var(--border);padding:26px}
+label{display:block;font:500 13px Inter;margin:12px 0 6px}
+input,textarea,select{width:100%;padding:11px 12px;border:1px solid var(--border);font:400 16px Inter;background:#fff}
+input:focus,textarea:focus{outline:2px solid var(--gold);border-color:var(--gold)}
+.err{min-height:18px;color:var(--bad);font-size:13px;margin:8px 0}
+.note{background:#fff;border:1px solid var(--border);padding:12px 14px;font-size:13.5px;color:var(--mid);margin-bottom:14px}
+.inv{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;background:#fff;border:1px solid var(--border);padding:12px 14px;margin-bottom:8px;font-size:13.5px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;font-size:14px;display:none;z-index:20}
+.zoom{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:30;padding:20px}
+.zoom img{max-width:100%;max-height:100%}
+.search{max-width:320px;margin-left:auto}
+</style>
+</head>
+<body>
+<header><div class="logo">JAS<small>Buyer approvals</small></div><div id="who" class="meta"></div></header>
+<main id="app"><p class="meta">Loading…</p></main>
+<div class="toast" id="toast"></div>
+<div class="zoom" id="zoom" onclick="this.style.display='none'"><img id="zoomImg" alt="Business card"></div>
+<script>
+const SB=supabase.createClient('https://aktrmubepeobxpjqvfgd.supabase.co','sb_publishable_A87jdFXu0x3orcrUbFoRrA_NJ4z8fQv');
+const SITE='https://superlative-bunny-0d3f05.netlify.app/';
+const app=document.getElementById('app');
+let TAB='pending',ROWS=[],EMAIL='',Q='';
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',2600);}
+function digits(p){let d=String(p||'').replace(/\D/g,'');if(d.length===10)d='91'+d;return d;}
+
+async function start(){
+  const {data:{session}}=await SB.auth.getSession();
+  if(!session)return loginEmail();
+  EMAIL=session.user.email;
+  const {data:ok}=await SB.rpc('claim_admin');
+  if(!ok){app.innerHTML=`<div class="box"><h1>Not an admin</h1><p class="sub">${esc(EMAIL)} is not on the admin list. Ask Rushi to add your email.</p><button onclick="logout()">Sign out</button></div>`;return;}
+  document.getElementById('who').innerHTML=`${esc(EMAIL)} · <a href="#" onclick="logout();return false">Sign out</a>`;
+  await loadRows();
+}
+function loginEmail(err){
+  app.innerHTML=`<div class="box"><h1>Admin sign in</h1><p class="sub">Enter your email. We'll send a code (or a sign-in link).</p>
+  <label for="em">Email</label><input id="em" type="email" autocomplete="email" aria-describedby="er"><p id="er" class="err" aria-live="polite">${esc(err||'')}</p>
+  <button class="b-main" id="go" onclick="sendCode()">Send code</button></div>`;
+  const i=document.getElementById('em');i.focus();i.oninput=()=>document.getElementById('er').textContent='';i.onkeydown=e=>{if(e.key==='Enter')sendCode();};
+}
+async function sendCode(){
+  const v=document.getElementById('em').value.trim().toLowerCase(),er=document.getElementById('er');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){er.textContent='Enter a valid email.';return;}
+  const b=document.getElementById('go');b.disabled=true;b.textContent='Sending…';
+  const {error}=await SB.auth.signInWithOtp({email:v,options:{shouldCreateUser:true,emailRedirectTo:location.origin+location.pathname}});
+  if(error){b.disabled=false;b.textContent='Send code';er.textContent=error.message;return;}
+  app.innerHTML=`<div class="box"><h1>Check your email</h1><p class="sub">Enter the code sent to ${esc(v)}, or tap the link in the email on this device.</p>
+  <label for="cd">Code</label><input id="cd" inputmode="numeric" maxlength="8" autocomplete="one-time-code" aria-describedby="er"><p id="er" class="err" aria-live="polite"></p>
+  <button class="b-main" id="go" onclick="verify('${esc(v)}')">Sign in</button></div>`;
+  const c=document.getElementById('cd');c.focus();c.oninput=()=>document.getElementById('er').textContent='';c.onkeydown=e=>{if(e.key==='Enter')verify(v);};
+}
+async function verify(v){
+  const t=document.getElementById('cd').value.replace(/\D/g,''),er=document.getElementById('er');
+  if(t.length<6){er.textContent='Enter the code from the email.';return;}
+  const {error}=await SB.auth.verifyOtp({email:v,token:t,type:'email'});
+  if(error){er.textContent='Wrong or expired code.';return;}
+  start();
+}
+async function logout(){await SB.auth.signOut();location.reload();}
+
+async function loadRows(){
+  const {data,error}=await SB.from('buyers').select('*').order('created_at',{ascending:false});
+  if(error){app.innerHTML=`<div class="empty">Could not load requests: ${esc(error.message)}</div>`;return;}
+  ROWS=data||[];render();
+}
+function counts(){const c={pending:0,approved:0,rejected:0,blocked:0};ROWS.forEach(r=>c[r.status]=(c[r.status]||0)+1);return c;}
+function render(){
+  const c=counts();
+  const tab=(k,l)=>`<button class="tab${TAB===k?' on':''}" onclick="TAB='${k}';render()">${l}${k==='pending'&&c.pending?`<b>${c.pending}</b>`:` (${k==='invites'?'':c[k]||0})`.replace(' ()','')}</button>`;
+  app.innerHTML=`<h1>Buyer requests</h1><p class="sub">Check the card and GSTIN / registration number, then approve. Approved buyers see the full catalogue straight away.</p>
+  <div class="tabs">${tab('pending','Pending')}${tab('approved','Approved')}${tab('rejected','Rejected')}${tab('blocked','Blocked')}${tab('invites','Invite links')}
+  <input class="search" placeholder="Search name, company, phone" value="${esc(Q)}" oninput="Q=this.value;renderList()" aria-label="Search requests"></div><div id="list"></div>`;
+  renderList();
+}
+function renderList(){
+  const el=document.getElementById('list');
+  if(TAB==='invites')return renderInvites(el);
+  const q=Q.trim().toLowerCase();
+  const rows=ROWS.filter(r=>r.status===TAB&&(!q||[r.company,r.full_name,r.phone,r.email,r.city,r.gstin].join(' ').toLowerCase().includes(q)));
+  if(!rows.length){el.innerHTML=`<div class="empty">Nothing here.</div>`;return;}
+  el.innerHTML=`<div class="grid">${rows.map(cardHTML).join('')}</div>`;
+  rows.forEach(r=>{if(r.card_path)loadCard(r);});
+}
+function cardHTML(r){
+  const reg=r.gstin?`<span>GSTIN</span><span>${esc(r.gstin)} · <a href="https://services.gst.gov.in/services/searchtp" target="_blank" rel="noopener" onclick="navigator.clipboard&&navigator.clipboard.writeText('${esc(r.gstin)}');toast('GSTIN copied — paste it on the GST portal')">check</a></span>`:
+    `<span>Reg. no.</span><span>${esc(r.business_reg||'—')}</span>`;
+  const wa=digits(r.phone);
+  const act={pending:`<button class="b-ok" onclick="setStatus('${r.id}','approved')">Approve</button><button class="b-bad" onclick="reject('${r.id}')">Reject</button><button onclick="setStatus('${r.id}','blocked')">Block</button>`,
+    approved:`<button onclick="notify('${r.id}')">Send approval message</button><button class="b-bad" onclick="setStatus('${r.id}','blocked')">Block</button>`,
+    rejected:`<button class="b-ok" onclick="setStatus('${r.id}','approved')">Approve</button><button onclick="setStatus('${r.id}','pending')">Move to pending</button>`,
+    blocked:`<button onclick="setStatus('${r.id}','approved')">Unblock and approve</button>`}[r.status]||'';
+  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><h3>${esc(r.company)}</h3><span class="pill p-${r.status}">${r.status}</span></div>
+   <div class="meta">${esc(r.buyer_type)} · ${esc([r.city,r.country].filter(Boolean).join(', '))} · ${new Date(r.created_at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})}</div>
+   <div class="kv"><span>Name</span><span>${esc(r.full_name)}</span><span>Phone</span><span><a href="https://wa.me/${wa}" target="_blank" rel="noopener">${esc(r.phone)}</a></span>
+   <span>Email</span><span><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></span>${reg}
+   ${r.website?`<span>Website</span><span>${esc(r.website)}</span>`:''}${r.invite_code?`<span>Invite</span><span>${esc(r.invite_code)}</span>`:''}
+   ${r.status_note?`<span>Note</span><span>${esc(r.status_note)}</span>`:''}</div>
+   ${r.card_path?`<div id="c_${r.id}" class="meta">Loading card…</div>`:'<div class="meta">No card uploaded</div>'}
+   <div class="row">${act}</div></div>`;
+}
+async function loadCard(r){
+  const el=document.getElementById('c_'+r.id);if(!el)return;
+  const {data}=await SB.storage.from('cards').createSignedUrl(r.card_path,3600);
+  if(!data){el.textContent='Card not found';return;}
+  el.outerHTML=/\.pdf$/i.test(r.card_path)?`<a class="btn" href="${data.signedUrl}" target="_blank" rel="noopener">Open card (PDF)</a>`:
+    `<img class="cardimg" src="${data.signedUrl}" alt="Business card of ${esc(r.company)}" onclick="document.getElementById('zoomImg').src=this.src;document.getElementById('zoom').style.display='flex'">`;
+}
+async function setStatus(id,st,note){
+  const {error}=await SB.rpc('set_buyer_status',{p_buyer:id,p_status:st,p_note:note||null});
+  if(error){toast('Could not update: '+error.message);return;}
+  const r=ROWS.find(x=>x.id===id);if(r){r.status=st;r.status_note=note||null;}
+  toast(st==='approved'?'Approved — buyer can see the full catalogue now':'Updated');
+  render();
+  if(st==='approved')notify(id);
+}
+function reject(id){
+  const note=prompt('Reason shown to the buyer (e.g. "Please upload a clearer business card" or "We supply registered businesses only"):','');
+  if(note===null)return;setStatus(id,'rejected',note.trim()||null);
+}
+function notify(id){
+  const r=ROWS.find(x=>x.id===id);if(!r)return;
+  const msg=`Hello ${r.full_name}, your access to the JAS Industries trade catalogue is approved. Log in with ${r.email} here: ${SITE}`;
+  const wa=digits(r.phone);
+  const html=`<div class="box" style="margin:0 auto 16px"><h1 style="font-size:20px">Tell ${esc(r.full_name)}</h1><p class="sub">${esc(msg)}</p><div class="row">
+   <a class="btn b-ok" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Send on WhatsApp</a>
+   <a class="btn" href="mailto:${esc(r.email)}?subject=${encodeURIComponent('Your JAS catalogue access is approved')}&body=${encodeURIComponent(msg)}">Send email</a>
+   <button onclick="this.closest('.box').remove()">Done</button></div></div>`;
+  document.getElementById('list').insertAdjacentHTML('afterbegin',html);window.scrollTo({top:0,behavior:'smooth'});
+}
+async function renderInvites(el){
+  const {data}=await SB.from('invites').select('*').order('created_at',{ascending:false}).limit(50);
+  el.innerHTML=`<div class="note">An invite link lets a buyer you trust (e.g. met on a sales visit) get instant access after they fill the short form. Each link works once and expires in 14 days.</div>
+   <div class="box" style="margin:0 0 16px;max-width:none"><label for="invNote">Who is it for?</label><input id="invNote" placeholder="e.g. Shree Jewellers, Surat"><div class="row" style="margin-top:10px"><button class="b-main" onclick="makeInvite()">Create invite link</button></div><div id="newInv"></div></div>
+   ${(data||[]).map(i=>`<div class="inv"><div><b>${esc(i.note||'Invite')}</b> · <span class="meta">${i.used_at?'used '+new Date(i.used_at).toLocaleDateString('en-IN'):new Date(i.expires_at)<new Date()?'expired':'unused · expires '+new Date(i.expires_at).toLocaleDateString('en-IN')}</span><br><span class="meta">${SITE}?invite=${esc(i.code)}</span></div>${i.used_at?'':`<button onclick="copyInv('${esc(i.code)}')">Copy</button>`}</div>`).join('')||'<div class="empty">No invites yet.</div>'}`;
+}
+async function makeInvite(){
+  const note=document.getElementById('invNote').value.trim();
+  const {data:{session}}=await SB.auth.getSession();
+  const {data,error}=await SB.from('invites').insert({note:note||null,created_by:session.user.id}).select().single();
+  if(error){toast('Could not create: '+error.message);return;}
+  const link=SITE+'?invite='+data.code;
+  const msg=`Hello, here is your invite to the JAS Industries trade catalogue: ${link} — enter your email, fill the short form and you'll see the full catalogue straight away.`;
+  document.getElementById('newInv').innerHTML=`<p class="sub" style="margin-top:12px">${esc(link)}</p><div class="row"><a class="btn b-ok" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Share on WhatsApp</a><button onclick="copyInv('${data.code}')">Copy link</button></div>`;
+}
+function copyInv(code){navigator.clipboard.writeText(SITE+'?invite='+code).then(()=>toast('Link copied'));}
+SB.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'&&location.hash.includes('access_token')){history.replaceState(null,'',location.pathname);}});
+start();
+</script>
+</body>
+</html>
