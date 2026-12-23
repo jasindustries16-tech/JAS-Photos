@@ -5933,7 +5933,7 @@ const SB_PUB=SB_URL+'/storage/v1/object/public/public-photos/';
 const SB_MISSING=SB_PUB+'__none__.webp';
 const SB=(window.supabase&&window.supabase.createClient)?window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true}}):null;
 const ACCESS={state:'public',full:false,buyer:null,email:'',signed:{}};
-const PHOTO_FOLDERS=['Kada','Pendants','Rings','Tops','Earrings','Mangalsutra','Bracelets'];
+const PHOTO_FOLDERS=['Kada','Pendants','Rings','Tops','Earrings','Mangalsutra','Bracelets','Bangles','Necklaces'];
 
 function isLocked(d){return !ACCESS.full && !(d&&d.pub);}
 function photoPath(cat,id,plat,n){

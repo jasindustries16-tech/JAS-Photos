@@ -110,7 +110,7 @@ function render(){
   const c=counts();
   const tab=(k,l)=>`<button class="tab${TAB===k?' on':''}" onclick="TAB='${k}';render()">${l}${k==='pending'&&c.pending?`<b>${c.pending}</b>`:` (${k==='invites'?'':c[k]||0})`.replace(' ()','')}</button>`;
   app.innerHTML=`<h1>Buyer requests</h1><p class="sub">Check the card and GSTIN / registration number, then approve. Approved buyers see the full catalogue straight away.</p>
-  <div class="tabs">${tab('pending','Pending')}${tab('approved','Approved')}${tab('rejected','Rejected')}${tab('blocked','Blocked')}${tab('direct','Friends & family')}${tab('invites','Invite links')}
+  <div class="tabs">${tab('pending','Pending')}${tab('approved','Approved')}${tab('rejected','Rejected')}${tab('blocked','Blocked')}${tab('direct','Friends & family')}${tab('photos','Add photos')}${tab('invites','Invite links')}
   <input class="search" placeholder="Search name, company, phone" value="${esc(Q)}" oninput="Q=this.value;renderList()" aria-label="Search requests"></div><div id="list"></div>`;
   renderList();
 }
@@ -118,6 +118,7 @@ function renderList(){
   const el=document.getElementById('list');
   if(TAB==='invites')return renderInvites(el);
   if(TAB==='direct')return renderDirect(el);
+  if(TAB==='photos')return renderPhotos(el);
   const q=Q.trim().toLowerCase();
   const rows=ROWS.filter(r=>r.status===TAB&&(!q||[r.company,r.full_name,r.phone,r.email,r.city,r.gstin].join(' ').toLowerCase().includes(q)));
   if(!rows.length){el.innerHTML=`<div class="empty">Nothing here.</div>`;return;}
@@ -212,6 +213,90 @@ async function removeDirect(em){
   const {error}=await SB.from('direct_access').delete().eq('email',em);
   if(error){toast('Could not remove: '+error.message);return;}
   toast('Removed');renderDirect(document.getElementById('list'));
+}
+
+/* ── ADD PHOTOS: converts to WebP in the browser, uploads full photo (private), watermarked copy (public designs) and blurred teaser ── */
+const FOLDERS=['Kada','Pendants','Rings','Tops','Earrings','Mangalsutra','Bracelets','Bangles','Necklaces'];
+const PLATS=[['Gold','gold'],['Rose Gold','rose'],['Rhodium','rhodium'],['Mehendi','mehendi'],['Antique Gold','antique'],['Karat Gold','karat'],['Silver','silver']];
+const PUBBASE='https://aktrmubepeobxpjqvfgd.supabase.co/storage/v1/object/public/public-photos/';
+function renderPhotos(el){
+  el.innerHTML=`<div class="note">Add or replace photos for a design. Photos are converted to a light format automatically. Name the design exactly as in the Google Sheet (e.g. <b>kada-211</b>). Then add the design to the Google Sheet (steps appear after upload).</div>
+  <div class="box" style="margin:0 0 16px;max-width:none">
+   <div class="kv" style="grid-template-columns:1fr 1fr 1fr;gap:0 12px">
+    <div><label for="phCat">Category *</label><select id="phCat">${FOLDERS.map(f=>`<option>${f}</option>`).join('')}</select></div>
+    <div><label for="phId">Design ID *</label><input id="phId" placeholder="kada-211" autocomplete="off" aria-describedby="phErr"></div>
+    <div><label for="phPl">Plating *</label><select id="phPl">${PLATS.map(p=>`<option value="${p[1]}">${p[0]}</option>`).join('')}</select></div>
+   </div>
+   <label for="phFiles">Photos * (first photo = main photo; add more for extra angles)</label>
+   <input id="phFiles" type="file" accept="image/*" multiple>
+   <div id="phPrev" class="row" style="margin-top:8px"></div>
+   <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="phPub" style="width:auto"> Public design (anyone can see it, with JAS watermark)</label>
+   <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="phTeaser" checked style="width:auto"> Use main photo as the blurred preview for visitors who aren't logged in</label>
+   <p id="phErr" class="err" aria-live="polite"></p>
+   <button class="b-main" id="phGo" onclick="uploadPhotos()">Upload photos</button>
+   <div id="phOut"></div>
+  </div>`;
+  const f=document.getElementById('phFiles');
+  f.onchange=()=>{document.getElementById('phErr').textContent='';document.getElementById('phPrev').innerHTML=[...f.files].map((x,i)=>`<span class="meta" style="border:1px solid var(--border);padding:4px 8px">${i===0?'Main: ':'Extra '+(i+1)+': '}${esc(x.name)}</span>`).join('');};
+  ['phId','phCat','phPl'].forEach(id=>document.getElementById(id).addEventListener('input',()=>document.getElementById('phErr').textContent=''));
+  document.getElementById('phId').addEventListener('blur',e=>{const m=e.target.value.trim().toLowerCase().match(/^([a-z]+)-/);if(m){const g={kada:'Kada',pendant:'Pendants',ring:'Rings',tops:'Tops',top:'Tops',earring:'Earrings',mangalsutra:'Mangalsutra',bracelet:'Bracelets',bangle:'Bangles',necklace:'Necklaces'}[m[1]];if(g)document.getElementById('phCat').value=g;}});
+}
+async function loadBitmap(file){
+  try{return await createImageBitmap(file,{imageOrientation:'from-image'});}
+  catch(e){return await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(file);});}
+}
+function toBlob(cv,q){return new Promise(r=>cv.toBlob(b=>{if(b&&b.type==='image/webp')return r(b);cv.toBlob(r,'image/jpeg',0.86);},'image/webp',q));}
+function drawScaled(img,max){
+  const w=img.width,h=img.height,s=Math.min(1,max/Math.max(w,h));
+  const cv=document.createElement('canvas');cv.width=Math.round(w*s);cv.height=Math.round(h*s);
+  const c=cv.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(img,0,0,cv.width,cv.height);return cv;
+}
+function watermark(cv){
+  const c=cv.getContext('2d'),w=cv.width,h=cv.height,fs=Math.round(w*0.045);
+  c.font=`${fs}px Jost, Arial, sans-serif`;c.textBaseline='bottom';
+  const t='J A S',tw=c.measureText(t).width,x=w-tw-w*0.06,y=h-h*0.035;
+  c.fillStyle='rgba(255,255,255,0.35)';c.fillText(t,x+1,y+1);c.fillStyle='rgba(150,115,50,0.6)';c.fillText(t,x,y);
+  c.font=`${Math.round(fs*0.35)}px Arial`;c.fillText('®',x+tw+2,y-fs*0.55);
+  const fc=Math.round(w*0.12);c.font=`${fc}px Jost, Arial, sans-serif`;c.fillStyle='rgba(255,255,255,0.18)';
+  const cw=c.measureText(t).width;c.fillText(t,(w-cw)/2,h*0.60+fc);
+  return cv;
+}
+function teaser(img){
+  const w=img.width,h=img.height,sx=w*0.08,sy=h*0.15,sw=w*0.84,sh=h*0.70;
+  const a=document.createElement('canvas');a.width=48;a.height=60;a.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,48,60);
+  const b=document.createElement('canvas');b.width=240;b.height=300;const c=b.getContext('2d');
+  c.filter='blur(6px)';c.imageSmoothingQuality='high';c.drawImage(a,-12,-15,264,330);return b;
+}
+async function uploadPhotos(){
+  const er=document.getElementById('phErr'),out=document.getElementById('phOut');
+  const folder=document.getElementById('phCat').value,id=document.getElementById('phId').value.trim().toLowerCase(),pl=document.getElementById('phPl').value;
+  const files=[...document.getElementById('phFiles').files],pub=document.getElementById('phPub').checked,tz=document.getElementById('phTeaser').checked;
+  if(!/^[a-z]+-\d{2,4}$/.test(id)){er.textContent='Enter the design ID like kada-211 (lowercase, a dash, then the number).';return;}
+  if(!files.length){er.textContent='Choose at least one photo.';return;}
+  const btn=document.getElementById('phGo');btn.disabled=true;btn.textContent='Uploading…';out.innerHTML='';
+  const log=m=>out.insertAdjacentHTML('beforeend',`<p class="meta" style="margin:6px 0">${m}</p>`);
+  try{
+    for(let i=0;i<files.length;i++){
+      const n=i+1,suffix=n===1?'':'-'+String(n).padStart(2,'0'),path=`${folder}/${id}-${pl}${suffix}.webp`;
+      const img=await loadBitmap(files[i]);
+      const full=await toBlob(drawScaled(img,1600),0.8);
+      let {error}=await SB.storage.from('catalogue').upload(path,full,{upsert:true,contentType:full.type,cacheControl:'3600'});
+      if(error)throw new Error(error.message);
+      log(`✓ ${esc(files[i].name)} → ${esc(path)} (${Math.round(full.size/1024)} KB)`);
+      if(pub){const wm=await toBlob(watermark(drawScaled(img,900)),0.78);
+        ({error}=await SB.storage.from('public-photos').upload(path,wm,{upsert:true,contentType:wm.type,cacheControl:'3600'}));
+        if(error)throw new Error(error.message);log('✓ watermarked public copy');}
+      if(n===1&&tz&&!pub){const t=await toBlob(teaser(img),0.6);
+        ({error}=await SB.storage.from('public-photos').upload(`blur/${id}.webp`,t,{upsert:true,contentType:t.type,cacheControl:'3600'}));
+        if(error)throw new Error(error.message);log('✓ blurred preview');}
+    }
+    const platName=PLATS.find(p=>p[1]===pl)[0].replace(' Gold','').replace('Rose','Rose');
+    out.insertAdjacentHTML('beforeend',`<div class="note" style="margin-top:12px"><b>Done. Now add it to the Google Sheet:</b><br>
+    1. <b>Sheet1</b>: copy a row of a similar design, paste it at the end, change <b>product_name</b>, <b>design_id</b> = ${esc(id)}, <b>plating</b> = ${esc(PLATS.find(p=>p[1]===pl)[0].split(' ')[0]==='Rose'?'Rose':PLATS.find(p=>p[1]===pl)[0].split(' ')[0])}, <b>show</b> = YES. One row per plating.<br>
+    2. <b>filter-columns-prefill</b> tab: copy a similar design's row to the end and change <b>design_id</b> = ${esc(id)}, plus stone, design, style, collection, <b>preview_plating</b>, badge (New) and <b>public</b> = ${pub?'YES':'NO'}.<br>
+    3. The site picks it up within 5 minutes. Buyers who are already logged in see new photos after they log in again.</div>`);
+  }catch(e){er.textContent='Upload stopped: '+e.message;}
+  btn.disabled=false;btn.textContent='Upload photos';
 }
 function copyInv(code){navigator.clipboard.writeText(SITE+'?invite='+code).then(()=>toast('Link copied'));}
 SB.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'&&location.hash.includes('access_token')){history.replaceState(null,'',location.pathname);}});
