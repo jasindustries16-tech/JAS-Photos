@@ -1,3 +1,2 @@
-blur/necklace-009.webp
-full/Necklaces/necklace-009-karat.webp
-full/Necklaces/necklace-009-mehendi.webp
+blur/necklace-006.webp
+full/Necklaces/necklace-006-karat.webp
